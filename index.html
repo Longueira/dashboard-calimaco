@@ -275,7 +275,7 @@ function render(){
   if(opSel)renderOp();
   if(view==='informe'){try{report()}catch(e){console.error(e);$('infBody').innerHTML='<div class="empty">No se pudo generar el informe de este día: '+esc(e.message)+'</div>'}return}
   const h=curH();
-  kpis(h);shift();chart(h);canales();ops();rank();alerts();feed();nowCard(h);
+  [()=>kpis(h),shift,()=>chart(h),canales,ops,rank,alerts,feed,()=>nowCard(h)].forEach(f=>{try{f()}catch(e){console.error('[Pagos en vivo] sección',e)}});   // una sección con error no bloquea las demás
 }
 function nowCard(h){
   const el=$('nowB');if(!el)return;const td=isToday(),d=hoy.dep,H=hoy.hrs,hy=ayer&&ayer.hrs,hh=String(h).padStart(2,'0');let o='';
@@ -407,7 +407,7 @@ function zoomBy(fr,f){
 function canales(){
   const d=hoy.dep,t=d.amt||1,row=(n,c,col)=>`<div class="mrow"><span>${n}</span><div class="bar"><i style="width:${c.amt/t*100}%;background:${col}"></i></div><span>${num(c.n)} · ${money(c.amt)}</span></div>`;
   $('canales').innerHTML=row('Manual',d.manual,'#2ecc71')+row('Automático',d.auto,'#4cc9f0')+row('Punto Físico',d.fisico,'#b388ff');
-  const rows=(o,col)=>Object.entries(o).sort((a,b)=>b[1].amt-a[1].amt).map(([k,v])=>{const T=Object.values(o).reduce((s,x)=>s+x.amt,0)||1;return `<div class="mrow"><span>${esc(k||'—')}</span><div class="bar"><i style="width:${v.amt/T*100}%;background:${col}"></i></div><span>${num(v.n)} · ${money(v.amt)}</span></div>`}).join('');
+  const rows=(o,col)=>{o=o||{};return Object.entries(o).sort((a,b)=>b[1].amt-a[1].amt).map(([k,v])=>{const T=Object.values(o).reduce((s,x)=>s+x.amt,0)||1;return `<div class="mrow"><span>${esc(k||'—')}</span><div class="bar"><i style="width:${v.amt/T*100}%;background:${col}"></i></div><span>${num(v.n)} · ${money(v.amt)}</span></div>`}).join('')||'<div class="mut">Sin movimientos</div>'};
   $('metodos').innerHTML='<div class="sub" style="margin-bottom:2px">Depósitos</div>'+rows(hoy.dep.byM,'#2ecc71')+'<div class="sub" style="margin:8px 0 2px">Retiros</div>'+rows(hoy.pay.byM,'#f5a524');
 }
 function ops(){
@@ -513,7 +513,7 @@ function report(){
   const base=d.n+d.den+d.pend,rate=base?d.den/base*100:0,rAvg=avg(x=>{const a=x.dep;if(!a)return null;const b=a.n+a.den+a.pend;return b?a.den/b*100:null});
   const dAmt=d.denAmt||0;
   let rx=`${d.den} depósitos denegados${v2?` por ${fM(dAmt)}`:''} sobre ${num(base)} intentos (${rate.toFixed(1)}%)${rAvg!=null?`; promedio ${rAvg.toFixed(1)}%`:''}.`;
-  if(v2&&d.denByM){const w=Object.entries(d.denByM).map(([k,v])=>{const s=(d.byM[k]||{n:0}).n,t=s+v.n;return{k,n:v.n,r:t?v.n/t*100:0,t}}).filter(x=>x.t>=5).sort((a,b)=>b.r-a.r)[0];if(w&&w.r>0)rx+=` Peor método: ${w.k||'—'} (${w.n} de ${w.t}, ${w.r.toFixed(0)}%).`;
+  if(v2&&d.denByM){const w=Object.entries(d.denByM).map(([k,v])=>{const s=((d.byM||{})[k]||{n:0}).n,t=s+v.n;return{k,n:v.n,r:t?v.n/t*100:0,t}}).filter(x=>x.t>=5).sort((a,b)=>b.r-a.r)[0];if(w&&w.r>0)rx+=` Peor método: ${w.k||'—'} (${w.n} de ${w.t}, ${w.r.toFixed(0)}%).`;
     const i=pk(hr.den||[0]);if(hr.den&&hr.den[i])rx+=` Más rechazos a las ${hh(i)} (${hr.den[i]}).`;
     const by=Object.entries(d.denBy||{}).sort((a,b)=>b[1].n-a[1].n)[0];if(by)rx+=` Origen principal: ${by[0]} (${by[1].n}).`}
   add(rate>=8?'bad':rate>=4?'warn':'ok',rate>=8?'Tasa de rechazo alta':rate>=4?'Tasa de rechazo a vigilar':'Rechazos bajo control',rx);
@@ -580,7 +580,7 @@ function report(){
   o+='<h3>Métodos de depósito (con rechazos)</h3>';
   const ms=[...new Set([...Object.keys(d.byM),...Object.keys(d.denByM||{}),...Object.keys(d.penByM||{})])];
   o+=tbl(['Método','Aprobados','Monto','Denegados','Monto den.','Tasa rechazo','Pendientes'],ms.map(k=>{const a=d.byM[k]||{n:0,amt:0},b=(d.denByM||{})[k]||{n:0,amt:0},c=(d.penByM||{})[k]||{n:0},t=a.n+b.n;return{k,a,b,c,t,r:t?b.n/t*100:0}}).sort((x,y)=>y.a.amt-x.a.amt).map(x=>[esc(x.k||'—'),num(x.a.n),money(x.a.amt),`<span class="${x.b.n?'neg':'mut'}">${num(x.b.n)}</span>`,money(x.b.amt),`<span class="${x.r>=8?'neg':x.r>=4?'o':''}">${x.t?x.r.toFixed(1)+'%':'—'}</span>`,num(x.c.n||0)]));
-  o+='<h3>Métodos de retiro</h3>'+tbl(['Método','Retiros','Monto','% monto','Ticket medio'],Object.entries(p.byM).sort((a,b)=>b[1].amt-a[1].amt).map(([k,c])=>[esc(k||'—'),num(c.n),money(c.amt),p.amt?Math.round(c.amt/p.amt*100)+'%':'—',money(c.amt/c.n)]));
+  o+='<h3>Métodos de retiro</h3>'+tbl(['Método','Retiros','Monto','% monto','Ticket medio'],Object.entries(p.byM||{}).sort((a,b)=>b[1].amt-a[1].amt).map(([k,c])=>[esc(k||'—'),num(c.n),money(c.amt),p.amt?Math.round(c.amt/p.amt*100)+'%':'—',money(c.amt/c.n)]));
   // por hora
   o+='<h3>Actividad por hora (RD)</h3>';
   const rowsH=[['Depósitos',hr.dn,'76,201,240'],['Retiros',hr.pn,'245,165,36'],['Manuales',hr.dm,'46,204,113'],['Automáticos',hr.dau,'76,201,240'],['Punto físico',hr.df,'179,136,255'],['Denegados',hr.den,'255,93,93'],['Pendientes',hr.pen,'245,165,36']].filter(r=>r[1]);
